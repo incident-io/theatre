@@ -963,6 +963,32 @@ var _ = Describe("Console", func() {
 					return mgr.GetClient().Update(context.TODO(), latest)
 				}).Should(MatchError(ContainSubstring("consoleTemplateRef is immutable")))
 			})
+
+			It("doesn't let the console user be changed afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.User = "another-user@example.com"
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("user is immutable")))
+			})
+
+			It("still allows updating other fields on the console", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Reason = "updated reason"
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(Succeed())
+			})
 		})
 
 		Context("when the caller is in a listed group", func() {

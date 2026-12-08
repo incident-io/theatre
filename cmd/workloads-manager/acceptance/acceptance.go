@@ -51,6 +51,15 @@ func newClient(config *rest.Config) client.Client {
 	return kubeClient
 }
 
+func configForUser(config *rest.Config, username string) *rest.Config {
+	impersonated := rest.CopyConfig(config)
+	impersonated.Impersonate = rest.ImpersonationConfig{
+		UserName: username,
+		Groups:   []string{"system:masters"},
+	}
+	return impersonated
+}
+
 // The console template is the ultimate owner of all resources created during
 // this test, so by removing it we will clean up all objects.
 func deleteConsoleTemplate(kubeClient client.Client) {
@@ -118,9 +127,11 @@ func (r *Runner) Run(logger kitlog.Logger, config *rest.Config) {
 			Expect(err).NotTo(HaveOccurred(), "could not create console template")
 
 			By("Create a console")
+			// Create the console as another user since a user cannot authorise their own console
+			creatorClient := newClient(configForUser(config, "another-user@example.com"))
 			console := buildConsole()
 			console.Spec.Command = []string{"sleep", "666"}
-			err = kubeClient.Create(context.TODO(), console)
+			err = creatorClient.Create(context.TODO(), console)
 			Expect(err).NotTo(HaveOccurred(), "could not create console")
 
 			By("Expect an authorisation has been created")
@@ -144,14 +155,6 @@ func (r *Runner) Run(logger kitlog.Logger, config *rest.Config) {
 				err := kubeClient.Get(context.TODO(), client.ObjectKey{Namespace: namespace, Name: jobName}, job)
 				return err
 			}).Should(HaveOccurred(), "expected not to find job, but did")
-
-			// Change the console user to another user as a user cannot authorise their own console
-			By("Update the console user")
-			err = kubeClient.Get(context.TODO(), client.ObjectKey{Namespace: namespace, Name: console.Name}, console)
-			Expect(err).NotTo(HaveOccurred(), "could not get console to update console user")
-			console.Spec.User = "another-user@example.com"
-			err = kubeClient.Update(context.TODO(), console)
-			Expect(err).NotTo(HaveOccurred(), "could not update console user")
 
 			By("Authorise a console")
 			consoleAuthorisation.Spec.Authorisations = []rbacv1.Subject{{Kind: "User", Name: user}}
@@ -223,6 +226,7 @@ func (r *Runner) Run(logger kitlog.Logger, config *rest.Config) {
 		Describe("Runner interface", func() {
 			var (
 				consoleRunner *runner.Runner
+				creatorRunner *runner.Runner
 				console       *workloadsv1alpha1.Console
 				createError   error
 			)
@@ -231,6 +235,10 @@ func (r *Runner) Run(logger kitlog.Logger, config *rest.Config) {
 				var err error
 				consoleRunner, err = runner.New(config)
 				Expect(err).NotTo(HaveOccurred(), "could not create runner")
+
+				// Create consoles as another user since a user cannot authorise their own console
+				creatorRunner, err = runner.New(configForUser(config, "another-user@example.com"))
+				Expect(err).NotTo(HaveOccurred(), "could not create creator runner")
 			})
 
 			Specify("Happy path", func() {
@@ -246,7 +254,7 @@ func (r *Runner) Run(logger kitlog.Logger, config *rest.Config) {
 					// https://onsi.github.io/ginkgo/#marking-specs-as-failed
 					defer GinkgoRecover()
 
-					_, createError = consoleRunner.Create(context.TODO(), runner.CreateOptions{
+					_, createError = creatorRunner.Create(context.TODO(), runner.CreateOptions{
 						Namespace: namespace,
 						Selector:  "app=acceptance",
 						Timeout:   6 * time.Second,
@@ -294,14 +302,6 @@ func (r *Runner) Run(logger kitlog.Logger, config *rest.Config) {
 					err := kubeClient.Get(context.TODO(), client.ObjectKey{Namespace: namespace, Name: console.Name + "-console"}, job)
 					return err
 				}).Should(HaveOccurred(), "expected not to find job, but did")
-
-				// Change the console user to another user as a user cannot authorise their own console
-				By("Update the console user")
-				Eventually(func() error {
-					err = kubeClient.Get(context.TODO(), client.ObjectKey{Namespace: namespace, Name: console.Name}, console)
-					console.Spec.User = "another-user@example.com"
-					return kubeClient.Update(context.TODO(), console)
-				}).ShouldNot(HaveOccurred(), "could not update console user")
 
 				By("Authorise a console and attach")
 				go func() {
