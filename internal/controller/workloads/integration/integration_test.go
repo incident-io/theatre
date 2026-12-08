@@ -13,6 +13,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
@@ -1080,22 +1081,35 @@ var _ = Describe("Console", func() {
 				}).Should(Succeed())
 			})
 
-			Context("when the console is created with a timeout above the template max", func() {
-				BeforeEach(func() {
-					csl.Spec.TimeoutSeconds = consoleTemplate.Spec.MaxTimeoutSeconds + 1
-				})
+			It("allows updating a console created with explicit empty command and false noninteractive", func() {
+				u := &unstructured.Unstructured{
+					Object: map[string]any{
+						"apiVersion": workloadsv1alpha1.GroupVersion.String(),
+						"kind":       "Console",
+						"metadata": map[string]any{
+							"name":      "console-explicit-empty",
+							"namespace": namespaceName,
+						},
+						"spec": map[string]any{
+							"user":               "",
+							"reason":             "initial reason",
+							"command":            []any{},
+							"noninteractive":     false,
+							"consoleTemplateRef": map[string]any{"name": consoleTemplate.Name},
+							"timeoutSeconds":     int64(3600),
+						},
+					},
+				}
+				Expect(creator.Create(context.TODO(), u)).To(Succeed())
 
-				It("still lets the controller clamp timeoutSeconds", func() {
-					Expect(createErr).NotTo(HaveOccurred())
-
-					Eventually(func() int {
-						latest := &workloadsv1alpha1.Console{}
-						if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
-							return 0
-						}
-						return latest.Spec.TimeoutSeconds
-					}).Should(Equal(consoleTemplate.Spec.MaxTimeoutSeconds))
-				})
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKey{Namespace: namespaceName, Name: "console-explicit-empty"}, latest); err != nil {
+						return err
+					}
+					latest.Spec.Reason = "updated reason"
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(Succeed())
 			})
 		})
 

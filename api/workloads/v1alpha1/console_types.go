@@ -58,7 +58,7 @@ type ConsoleSpec struct {
 	// be set to false so clients can attach interactively; however, in certain
 	// situations, enabling the TTY on a container in the console causes
 	// breakage - in Tekton steps, for example. It's immutable, because the
-	// authorisation rule and the Job are built from this field.
+	// Job's TTY and stdin settings come from this field.
 	Noninteractive bool `json:"noninteractive,omitempty"`
 }
 
