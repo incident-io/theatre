@@ -79,7 +79,8 @@ type Console struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   ConsoleSpec   `json:"spec,omitempty"`
+	// +kubebuilder:validation:Required
+	Spec   ConsoleSpec   `json:"spec"`
 	Status ConsoleStatus `json:"status,omitempty"`
 }
 

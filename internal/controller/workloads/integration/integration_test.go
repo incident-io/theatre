@@ -14,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -975,6 +976,18 @@ var _ = Describe("Console", func() {
 					latest.Spec.User = "another-user@example.com"
 					return mgr.GetClient().Update(context.TODO(), latest)
 				}).Should(MatchError(ContainSubstring("user is immutable")))
+			})
+
+			It("doesn't let spec be removed via JSON patch", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				patch := client.RawPatch(types.JSONPatchType, []byte(`[{"op":"remove","path":"/spec"}]`))
+				err := mgr.GetClient().Patch(context.TODO(), csl, patch)
+				Expect(err).To(HaveOccurred())
+
+				latest := &workloadsv1alpha1.Console{}
+				Expect(mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest)).To(Succeed())
+				Expect(latest.Spec.User).To(Equal("buildkite@example.com"))
 			})
 
 			It("still allows updating other fields on the console", func() {
