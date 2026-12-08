@@ -6,6 +6,8 @@ import (
 )
 
 // ConsoleSpec defines the desired state of Console
+// +kubebuilder:validation:XValidation:rule="(has(self.command) ? self.command : []) == (has(oldSelf.command) ? oldSelf.command : [])",message="command is immutable"
+// +kubebuilder:validation:XValidation:rule="(has(self.noninteractive) && self.noninteractive) == (has(oldSelf.noninteractive) && oldSelf.noninteractive)",message="noninteractive is immutable"
 type ConsoleSpec struct {
 	// The user who created this Console. It's immutable, because theatre
 	// rebuilds the exec RoleBinding from this field on every reconcile.
@@ -48,13 +50,15 @@ type ConsoleSpec struct {
 	TTLSecondsAfterFinished *int32 `json:"ttlSecondsAfterFinished,omitempty"`
 
 	// The command and arguments to execute. If not specified the command from
-	// the template specification will be used.
+	// the template specification will be used. It's immutable, because the
+	// authorisation rule and the Job are built from this field.
 	Command []string `json:"command,omitempty"`
 
 	// Disable TTY and STDIN on the underlying container. This should usually
 	// be set to false so clients can attach interactively; however, in certain
 	// situations, enabling the TTY on a container in the console causes
-	// breakage - in Tekton steps, for example.
+	// breakage - in Tekton steps, for example. It's immutable, because the
+	// authorisation rule and the Job are built from this field.
 	Noninteractive bool `json:"noninteractive,omitempty"`
 }
 

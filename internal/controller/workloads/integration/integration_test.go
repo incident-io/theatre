@@ -978,6 +978,83 @@ var _ = Describe("Console", func() {
 				}).Should(MatchError(ContainSubstring("user is immutable")))
 			})
 
+			It("doesn't let the console command be changed afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Command = []string{"/bin/sh", "-c", "id"}
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("command is immutable")))
+			})
+
+			It("doesn't let the console command be removed afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Command = nil
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("command is immutable")))
+			})
+
+			Context("when the console is created without a command", func() {
+				BeforeEach(func() {
+					csl.Spec.Command = nil
+				})
+
+				It("doesn't let a command be added afterwards", func() {
+					Expect(createErr).NotTo(HaveOccurred())
+
+					Eventually(func() error {
+						latest := &workloadsv1alpha1.Console{}
+						if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+							return err
+						}
+						latest.Spec.Command = []string{"/bin/sh", "-c", "id"}
+						return mgr.GetClient().Update(context.TODO(), latest)
+					}).Should(MatchError(ContainSubstring("command is immutable")))
+				})
+			})
+
+			It("doesn't let noninteractive be enabled afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Noninteractive = true
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("noninteractive is immutable")))
+			})
+
+			Context("when the console is created with noninteractive set", func() {
+				BeforeEach(func() {
+					csl.Spec.Noninteractive = true
+				})
+
+				It("doesn't let noninteractive be disabled afterwards", func() {
+					Expect(createErr).NotTo(HaveOccurred())
+
+					Eventually(func() error {
+						latest := &workloadsv1alpha1.Console{}
+						if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+							return err
+						}
+						latest.Spec.Noninteractive = false
+						return mgr.GetClient().Update(context.TODO(), latest)
+					}).Should(MatchError(ContainSubstring("noninteractive is immutable")))
+				})
+			})
+
 			It("doesn't let spec be removed via JSON patch", func() {
 				Expect(createErr).NotTo(HaveOccurred())
 
@@ -1001,6 +1078,24 @@ var _ = Describe("Console", func() {
 					latest.Spec.Reason = "updated reason"
 					return mgr.GetClient().Update(context.TODO(), latest)
 				}).Should(Succeed())
+			})
+
+			Context("when the console is created with a timeout above the template max", func() {
+				BeforeEach(func() {
+					csl.Spec.TimeoutSeconds = consoleTemplate.Spec.MaxTimeoutSeconds + 1
+				})
+
+				It("still lets the controller clamp timeoutSeconds", func() {
+					Expect(createErr).NotTo(HaveOccurred())
+
+					Eventually(func() int {
+						latest := &workloadsv1alpha1.Console{}
+						if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+							return 0
+						}
+						return latest.Spec.TimeoutSeconds
+					}).Should(Equal(consoleTemplate.Spec.MaxTimeoutSeconds))
+				})
 			})
 		})
 
