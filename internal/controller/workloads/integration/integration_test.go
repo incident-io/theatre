@@ -13,6 +13,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
@@ -978,6 +979,83 @@ var _ = Describe("Console", func() {
 				}).Should(MatchError(ContainSubstring("user is immutable")))
 			})
 
+			It("doesn't let the console command be changed afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Command = []string{"/bin/sh", "-c", "id"}
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("command is immutable")))
+			})
+
+			It("doesn't let the console command be removed afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Command = nil
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("command is immutable")))
+			})
+
+			Context("when the console is created without a command", func() {
+				BeforeEach(func() {
+					csl.Spec.Command = nil
+				})
+
+				It("doesn't let a command be added afterwards", func() {
+					Expect(createErr).NotTo(HaveOccurred())
+
+					Eventually(func() error {
+						latest := &workloadsv1alpha1.Console{}
+						if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+							return err
+						}
+						latest.Spec.Command = []string{"/bin/sh", "-c", "id"}
+						return mgr.GetClient().Update(context.TODO(), latest)
+					}).Should(MatchError(ContainSubstring("command is immutable")))
+				})
+			})
+
+			It("doesn't let noninteractive be enabled afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Noninteractive = true
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("noninteractive is immutable")))
+			})
+
+			Context("when the console is created with noninteractive set", func() {
+				BeforeEach(func() {
+					csl.Spec.Noninteractive = true
+				})
+
+				It("doesn't let noninteractive be disabled afterwards", func() {
+					Expect(createErr).NotTo(HaveOccurred())
+
+					Eventually(func() error {
+						latest := &workloadsv1alpha1.Console{}
+						if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+							return err
+						}
+						latest.Spec.Noninteractive = false
+						return mgr.GetClient().Update(context.TODO(), latest)
+					}).Should(MatchError(ContainSubstring("noninteractive is immutable")))
+				})
+			})
+
 			It("doesn't let spec be removed via JSON patch", func() {
 				Expect(createErr).NotTo(HaveOccurred())
 
@@ -996,6 +1074,37 @@ var _ = Describe("Console", func() {
 				Eventually(func() error {
 					latest := &workloadsv1alpha1.Console{}
 					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Reason = "updated reason"
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(Succeed())
+			})
+
+			It("allows updating a console created with explicit empty command and false noninteractive", func() {
+				u := &unstructured.Unstructured{
+					Object: map[string]any{
+						"apiVersion": workloadsv1alpha1.GroupVersion.String(),
+						"kind":       "Console",
+						"metadata": map[string]any{
+							"name":      "console-explicit-empty",
+							"namespace": namespaceName,
+						},
+						"spec": map[string]any{
+							"user":               "",
+							"reason":             "initial reason",
+							"command":            []any{},
+							"noninteractive":     false,
+							"consoleTemplateRef": map[string]any{"name": consoleTemplate.Name},
+							"timeoutSeconds":     int64(3600),
+						},
+					},
+				}
+				Expect(creator.Create(context.TODO(), u)).To(Succeed())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKey{Namespace: namespaceName, Name: "console-explicit-empty"}, latest); err != nil {
 						return err
 					}
 					latest.Spec.Reason = "updated reason"

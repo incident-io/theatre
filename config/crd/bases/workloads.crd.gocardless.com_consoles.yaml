@@ -56,7 +56,8 @@ spec:
               command:
                 description: |-
                   The command and arguments to execute. If not specified the command from
-                  the template specification will be used.
+                  the template specification will be used. It's immutable, because the
+                  authorisation rule and the Job are built from this field.
                 items:
                   type: string
                 type: array
@@ -84,7 +85,8 @@ spec:
                   Disable TTY and STDIN on the underlying container. This should usually
                   be set to false so clients can attach interactively; however, in certain
                   situations, enabling the TTY on a container in the console causes
-                  breakage - in Tekton steps, for example.
+                  breakage - in Tekton steps, for example. It's immutable, because the
+                  Job's TTY and stdin settings come from this field.
                 type: boolean
               reason:
                 type: string
@@ -133,6 +135,13 @@ spec:
             - reason
             - user
             type: object
+            x-kubernetes-validations:
+            - message: command is immutable
+              rule: '(has(self.command) ? self.command : []) == (has(oldSelf.command)
+                ? oldSelf.command : [])'
+            - message: noninteractive is immutable
+              rule: (has(self.noninteractive) && self.noninteractive) == (has(oldSelf.noninteractive)
+                && oldSelf.noninteractive)
           status:
             description: ConsoleStatus defines the observed state of Console
             properties:
