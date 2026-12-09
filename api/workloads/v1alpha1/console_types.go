@@ -7,6 +7,9 @@ import (
 
 // ConsoleSpec defines the desired state of Console
 type ConsoleSpec struct {
+	// The user who created this Console. It's immutable, because theatre
+	// rebuilds the exec RoleBinding from this field on every reconcile.
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="user is immutable"
 	User   string `json:"user"`
 	Reason string `json:"reason"`
 
@@ -76,7 +79,8 @@ type Console struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   ConsoleSpec   `json:"spec,omitempty"`
+	// +kubebuilder:validation:Required
+	Spec   ConsoleSpec   `json:"spec"`
 	Status ConsoleStatus `json:"status,omitempty"`
 }
 

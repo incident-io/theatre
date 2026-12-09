@@ -121,7 +121,13 @@ spec:
                 minimum: 0
                 type: integer
               user:
+                description: |-
+                  The user who created this Console. It's immutable, because theatre
+                  rebuilds the exec RoleBinding from this field on every reconcile.
                 type: string
+                x-kubernetes-validations:
+                - message: user is immutable
+                  rule: self == oldSelf
             required:
             - consoleTemplateRef
             - reason
@@ -145,6 +151,8 @@ spec:
             - phase
             - podName
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
