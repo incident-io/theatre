@@ -333,7 +333,8 @@ var _ = Describe("Console", func() {
 			Eventually(func() error {
 				err := mgr.GetClient().Get(context.TODO(), identifier, updatedCsl)
 				Expect(err).NotTo(HaveOccurred(), "failed to retrieve console")
-				updatedCsl.Spec.Reason = "a different reason"
+				ttl := int32(60)
+				updatedCsl.Spec.TTLSecondsAfterFinished = &ttl
 				err = mgr.GetClient().Update(context.TODO(), updatedCsl)
 				return err
 			}).ShouldNot(HaveOccurred(), "failed to update console")
@@ -1056,6 +1057,82 @@ var _ = Describe("Console", func() {
 				})
 			})
 
+			It("doesn't let the console reason be changed afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.Reason = "updated reason"
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("reason is immutable")))
+			})
+
+			It("doesn't let timeoutSeconds be raised afterwards", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.TimeoutSeconds = 3601
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("timeoutSeconds can only be reduced once set")))
+			})
+
+			It("allows lowering timeoutSeconds and updates the Job's activeDeadlineSeconds", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				job := &batchv1.Job{}
+				jobKey := client.ObjectKey{Namespace: csl.Namespace, Name: csl.Name + "-console"}
+				Eventually(func() error {
+					return mgr.GetClient().Get(context.TODO(), jobKey, job)
+				}).Should(Succeed())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.TimeoutSeconds = 1800
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(Succeed())
+
+				Eventually(func() int64 {
+					if err := mgr.GetClient().Get(context.TODO(), jobKey, job); err != nil {
+						return 0
+					}
+					if job.Spec.ActiveDeadlineSeconds == nil {
+						return 0
+					}
+					return *job.Spec.ActiveDeadlineSeconds
+				}).Should(Equal(int64(1800)))
+			})
+
+			It("doesn't let timeoutSeconds be set to 0 after it's set", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				Eventually(func() error {
+					latest := &workloadsv1alpha1.Console{}
+					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
+						return err
+					}
+					latest.Spec.TimeoutSeconds = 0
+					return mgr.GetClient().Update(context.TODO(), latest)
+				}).Should(MatchError(ContainSubstring("timeoutSeconds can only be reduced once set")))
+			})
+
+			It("doesn't let timeoutSeconds be removed via JSON patch after it's set", func() {
+				Expect(createErr).NotTo(HaveOccurred())
+
+				patch := client.RawPatch(types.JSONPatchType, []byte(`[{"op":"remove","path":"/spec/timeoutSeconds"}]`))
+				err := mgr.GetClient().Patch(context.TODO(), csl, patch)
+				Expect(err).To(MatchError(ContainSubstring("timeoutSeconds can only be reduced once set")))
+			})
+
 			It("doesn't let spec be removed via JSON patch", func() {
 				Expect(createErr).NotTo(HaveOccurred())
 
@@ -1076,7 +1153,8 @@ var _ = Describe("Console", func() {
 					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKeyFromObject(csl), latest); err != nil {
 						return err
 					}
-					latest.Spec.Reason = "updated reason"
+					ttl := int32(60)
+					latest.Spec.TTLSecondsAfterFinished = &ttl
 					return mgr.GetClient().Update(context.TODO(), latest)
 				}).Should(Succeed())
 			})
@@ -1107,7 +1185,8 @@ var _ = Describe("Console", func() {
 					if err := mgr.GetClient().Get(context.TODO(), client.ObjectKey{Namespace: namespaceName, Name: "console-explicit-empty"}, latest); err != nil {
 						return err
 					}
-					latest.Spec.Reason = "updated reason"
+					ttl := int32(60)
+					latest.Spec.TTLSecondsAfterFinished = &ttl
 					return mgr.GetClient().Update(context.TODO(), latest)
 				}).Should(Succeed())
 			})

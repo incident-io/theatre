@@ -89,7 +89,13 @@ spec:
                   Job's TTY and stdin settings come from this field.
                 type: boolean
               reason:
+                description: |-
+                  Why this Console was requested. It's immutable, because approvers review
+                  this field before granting access.
                 type: string
+                x-kubernetes-validations:
+                - message: reason is immutable
+                  rule: self == oldSelf
               timeoutSeconds:
                 description: |-
                   Number of seconds that the console should run for.
@@ -98,6 +104,8 @@ spec:
                   If this value exceeds the Maximum Timeout Seconds specified in the
                   ConsoleTemplate that this console refers to, then this timeout will be
                   clamped to that value.
+                  Once set, it can only be reduced, because the Job's activeDeadlineSeconds
+                  and the approved session length come from this field.
                   Maximum value of 1 week (as per ConsoleTemplate.Spec.MaxTimeoutSeconds).
                 maximum: 604800
                 minimum: 0
@@ -142,6 +150,10 @@ spec:
             - message: noninteractive is immutable
               rule: (has(self.noninteractive) && self.noninteractive) == (has(oldSelf.noninteractive)
                 && oldSelf.noninteractive)
+            - message: timeoutSeconds can only be reduced once set
+              rule: '!has(oldSelf.timeoutSeconds) || oldSelf.timeoutSeconds == 0 ||
+                (has(self.timeoutSeconds) && self.timeoutSeconds > 0 && self.timeoutSeconds
+                <= oldSelf.timeoutSeconds)'
           status:
             description: ConsoleStatus defines the observed state of Console
             properties:
