@@ -8,11 +8,16 @@ import (
 // ConsoleSpec defines the desired state of Console
 // +kubebuilder:validation:XValidation:rule="(has(self.command) ? self.command : []) == (has(oldSelf.command) ? oldSelf.command : [])",message="command is immutable"
 // +kubebuilder:validation:XValidation:rule="(has(self.noninteractive) && self.noninteractive) == (has(oldSelf.noninteractive) && oldSelf.noninteractive)",message="noninteractive is immutable"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.timeoutSeconds) || oldSelf.timeoutSeconds == 0 || (has(self.timeoutSeconds) && self.timeoutSeconds > 0 && self.timeoutSeconds <= oldSelf.timeoutSeconds)",message="timeoutSeconds can only be reduced once set"
 type ConsoleSpec struct {
 	// The user who created this Console. It's immutable, because theatre
 	// rebuilds the exec RoleBinding from this field on every reconcile.
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="user is immutable"
-	User   string `json:"user"`
+	User string `json:"user"`
+
+	// Why this Console was requested. It's immutable, because approvers review
+	// this field before granting access.
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="reason is immutable"
 	Reason string `json:"reason"`
 
 	// Number of seconds that the console should run for.
@@ -21,6 +26,8 @@ type ConsoleSpec struct {
 	// If this value exceeds the Maximum Timeout Seconds specified in the
 	// ConsoleTemplate that this console refers to, then this timeout will be
 	// clamped to that value.
+	// Once set, it can only be reduced, because the Job's activeDeadlineSeconds
+	// and the approved session length come from this field.
 	// Maximum value of 1 week (as per ConsoleTemplate.Spec.MaxTimeoutSeconds).
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:Maximum=604800
